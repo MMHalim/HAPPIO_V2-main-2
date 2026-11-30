@@ -14,7 +14,7 @@
           "cc": "nancy@tempo.fit,khaledsabban@tempo.fit,halim@tempo.fit",
           "from": "happio.softs@gmail.com",
           "subject": "#{{Table1.selectedRow.id}} - Appeal Request by: {{Table1.selectedRow.Agent_Name}}",
-          "to": "hebasobky@tempo.fit"
+          "to": "mohamed.abdelmagid@tempo.fit"
         }
       },
       "paginationType": "NONE",

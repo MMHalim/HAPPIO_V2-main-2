@@ -550,7 +550,7 @@
  });
       const subject = `#${currentRow.id} Appeal Submitted by ${userName}`;
       // Send directly without preview
-      const targetEmail = 'hebasobky@tempo.fit';
+      const targetEmail = 'mohamed.abdelmagid@tempo.fit';
       const ccList = ['nancy@tempo.fit','khaledsabban@tempo.fit','halim@tempo.fit'];
       try {
         const ok = await sendEmailSMTP({ html, to: targetEmail, cc: ccList, subject });
