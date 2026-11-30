@@ -5,7 +5,7 @@
   "borderRadius": "0.375rem",
   "bottomRow": 117.00000000000728,
   "boxShadow": "none",
-  "defaultText": " [\n    \"Mustafa Awadallah\",\n    \"Ahmed El Sawy\",\n    \"Ahmed Hamed\",\n    \"Amin Mohamed\",\n    \"Mahmoud El Abnoudy\",\n    \"Mohamed Mounir\",\n    \"Mostafa Adel\",\n    \"Shoukry Boules\",\n    \"Shayma Hashem\",\n    \"Mohamed Amin\",\n    \"Heba El Sobky\",\n    \"Mohamed Halim\",\n    \"Ahmed Ussama\"\n  ]",
+  "defaultText": " [\n    \"Mustafa Awadallah\",\n    \"Ahmed El Sawy\",\n    \"Ahmed Hamed\",\n    \"Amin Mohamed\",\n    \"Mahmoud El Abnoudy\",\n    \"Mohamed Mounir\",\n    \"Mostafa Adel\",\n    \"Shoukry Boules\",\n    \"Shayma Hashem\",\n    \"Mohamed Amin\",\n    \"Mohamed Abdel Magid\",\n    \"Mohamed Halim\",\n    \"Ahmed Ussama\"\n  ]",
   "displayName": "Input",
   "dynamicBindingPathList": [
     {

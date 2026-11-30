@@ -54,7 +54,7 @@
     "Suggested",
     "Content"
   ],
-  "text": "{{audit_count.audits_count.data[\"Heba El Sobky\"]}}",
+  "text": "{{audit_count.audits_count.data[\"Mohamed Abdel Magid\"]}}",
   "textAlign": "CENTER",
   "textColor": "#231F20",
   "topRow": 0,

@@ -2202,7 +2202,7 @@ async function loadOsCalibrationCase() {
       for (let i = 0; i < agentSel.options.length; i++) {
         const opt = agentSel.options[i];
         const label = (opt.textContent || opt.innerText || '').trim();
-        if (label === 'Heba El Sobky') {
+        if (label === 'Mohamed Abdel Magid') {
           targetOption = opt;
           break;
  }
@@ -2212,7 +2212,7 @@ async function loadOsCalibrationCase() {
         const email = targetOption.getAttribute('data-email') || '';
         const emailInput = document.getElementById('agentEmailInput');
         if (emailInput) emailInput.value = email;
-        if (agentDdInput) agentDdInput.value = 'Heba El Sobky';
+        if (agentDdInput) agentDdInput.value = 'Mohamed Abdel Magid';
         agentSel.dispatchEvent(new Event('change'));
  }
  }

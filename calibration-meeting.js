@@ -533,7 +533,7 @@ function escapeHtml(s) {
 function buildCalibrationMeetingSummaryEmailHTML({ queue, convId, hebaName, alignmentScore, yesItems, noItems, takerNames, comment }) {
   const safeQueue = escapeHtml(queue || '');
   const safeConv = escapeHtml(convId || '');
-  const safeHeba = escapeHtml(hebaName || 'Heba El Sobky');
+  const safeHeba = escapeHtml(hebaName || 'Mohamed Abdel Magid');
   const safeComment = escapeHtml((comment || '').trim());
   const scoreText = (alignmentScore == null) ? 'Pending' : `${alignmentScore}%`;
 
@@ -701,7 +701,7 @@ function openCalibrationSummaryModal({ queue, convId, hebaName, alignmentScore, 
   bodyEl.innerHTML = `
     <div class="calib-panel" style="grid-column: 1 / -1; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-        <span class="calib-pill">Facilitator: ${safe(hebaName || 'Heba El Sobky')}</span>
+        <span class="calib-pill">Facilitator: ${safe(hebaName || 'Mohamed Abdel Magid')}</span>
         <span class="calib-pill">Alignment: ${safe(scoreText)}</span>
         <span class="calib-pill">Yes: ${countYes}</span>
         <span class="calib-pill">No: ${countNo}</span>
@@ -1019,7 +1019,7 @@ function renderTable(data, container, emailMap) {
   // Sort data by Taker Name
   data.sort((a, b) => (a.Taker_Name || '').localeCompare(b.Taker_Name || ''));
 
-  const targetName = 'Heba El Sobky';
+  const targetName = 'Mohamed Abdel Magid';
   const normalizedTarget = targetName.toLowerCase();
   const hebaRow = (data || []).find(row => {
     const name = (row.Taker_Name || '').toString().trim().toLowerCase();
@@ -1153,7 +1153,7 @@ function updateAlignmentScore(data) {
   const valueSpan = document.getElementById('alignmentScoreValue');
   if (!widget || !valueSpan) return;
 
-  const targetName = 'Heba El Sobky';
+  const targetName = 'Mohamed Abdel Magid';
   const normalizedTarget = targetName.toLowerCase();
 
   const hebaRow = (data || []).find(row => {
@@ -1260,7 +1260,7 @@ async function completeCalibration() {
   const queue = queueSelect ? queueSelect.value : '';
   const convId = convInput ? convInput.value : '';
 
-  const targetName = 'Heba El Sobky';
+  const targetName = 'Mohamed Abdel Magid';
   const normalizedTarget = targetName.toLowerCase();
 
   const hebaRow = lastResults.find(row => {
@@ -1344,7 +1344,7 @@ async function completeCalibration() {
  });
 
   const alignmentScore = count ? Math.round(sum / count) : null;
-  const hebaName = hebaRow.Taker_Name || 'Heba El Sobky';
+  const hebaName = hebaRow.Taker_Name || 'Mohamed Abdel Magid';
 
   openCalibrationSummaryModal({
     queue,
@@ -1501,7 +1501,7 @@ function buildCalibrationEmailHTML(row, queue, convId) {
 
   const conv = convId || row.Conversation_Id || row.conversation_id || '';
   const agentName = row.Agent_Name || row.agent_name || '';
-  const takerName = row.Taker_Name || 'Heba El Sobky';
+  const takerName = row.Taker_Name || 'Mohamed Abdel Magid';
   const statusLabel = score !== null && score >= 90 ? 'Pass' : 'Fail';
   const queueLabel = queue || (row.Score_card || row.type || '');
 
