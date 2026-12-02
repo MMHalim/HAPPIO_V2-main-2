@@ -218,7 +218,37 @@ const DB_ATTRIBUTES_WINS = [
 // Default to T2 OS attributes
 let currentAttributes = DB_ATTRIBUTES_T2;
 let lastResults = [];
+let lastEmailMap = new Map();
 let calibSummaryState = null;
+const CALIBRATION_OWNER = {
+  email: 'mohamed.abdelmagid@tempo.fit',
+  aliases: ['Mohamed Abdel Magid', 'Heba El Sobky']
+};
+
+function ensureCalibrationOwnerEmailMap(emailMap, names = []) {
+  const next = emailMap instanceof Map ? new Map(emailMap) : new Map();
+  const aliasSet = new Set((CALIBRATION_OWNER.aliases || []).map((name) => (name || '').toString().trim().toLowerCase()).filter(Boolean));
+  (names || []).forEach((name) => {
+    const normalizedName = (name || '').toString().trim().toLowerCase();
+    if (!normalizedName || !aliasSet.has(normalizedName)) return;
+    next.set(normalizedName, CALIBRATION_OWNER.email);
+  });
+  return next;
+}
+
+function resolveCalibrationOwnerRow(data, emailMap = lastEmailMap) {
+  const rows = Array.isArray(data) ? data : [];
+  const safeEmailMap = emailMap instanceof Map ? emailMap : new Map();
+  const targetEmail = normalizeEmail(CALIBRATION_OWNER.email);
+  const aliasSet = new Set((CALIBRATION_OWNER.aliases || []).map((name) => (name || '').toString().trim().toLowerCase()).filter(Boolean));
+
+  return rows.find((row) => {
+    const normalizedName = (row.Taker_Name || '').toString().trim().toLowerCase();
+    if (!normalizedName) return false;
+    const mappedEmail = normalizeEmail(safeEmailMap.get(normalizedName));
+    return mappedEmail === targetEmail || aliasSet.has(normalizedName);
+  }) || null;
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   // Load configuration first
@@ -918,7 +948,9 @@ async function loadResults() {
  } catch (e) {
  }
  }
-    renderTable(data, container, emailMap);
+    const normalizedEmailMap = ensureCalibrationOwnerEmailMap(emailMap, takerNames);
+    lastEmailMap = new Map(normalizedEmailMap);
+    renderTable(data, container, normalizedEmailMap);
     await syncCalibrationCompletedState(convId, queue, true);
  } catch (err) {
     console.error(err);
@@ -937,6 +969,7 @@ function clearResults() {
   document.getElementById('queueSelect').value = '';
   document.getElementById('resultsContainer').innerHTML = '<div style="color: var(--text-secondary);">Enter a Conversation ID to load calibration results.</div>';
   document.getElementById('alignmentScoreWidget').style.display = 'none';
+  lastEmailMap = new Map();
   updateCompleteButtonState(null);
 }
 
@@ -1015,16 +1048,12 @@ async function fetchCalibrationData(convId, queue) {
 function renderTable(data, container, emailMap) {
   // Pivot data: Columns = Takers
   lastResults = Array.isArray(data) ? data.slice() : [];
+  lastEmailMap = emailMap instanceof Map ? new Map(emailMap) : new Map();
 
   // Sort data by Taker Name
   data.sort((a, b) => (a.Taker_Name || '').localeCompare(b.Taker_Name || ''));
 
-  const targetName = 'Mohamed Abdel Magid';
-  const normalizedTarget = targetName.toLowerCase();
-  const hebaRow = (data || []).find(row => {
-    const name = (row.Taker_Name || '').toString().trim().toLowerCase();
-    return name === normalizedTarget;
- });
+  const hebaRow = resolveCalibrationOwnerRow(data, lastEmailMap);
 
   const normalizeYesNo = (val) => {
     const v = (val || '').toString().trim().toLowerCase();
@@ -1145,21 +1174,15 @@ function renderTable(data, container, emailMap) {
   container.innerHTML = html;
 
   // Update Alignment Score Widget
-  updateAlignmentScore(data);
+  updateAlignmentScore(data, lastEmailMap);
 }
 
-function updateAlignmentScore(data) {
+function updateAlignmentScore(data, emailMap = lastEmailMap) {
   const widget = document.getElementById('alignmentScoreWidget');
   const valueSpan = document.getElementById('alignmentScoreValue');
   if (!widget || !valueSpan) return;
 
-  const targetName = 'Mohamed Abdel Magid';
-  const normalizedTarget = targetName.toLowerCase();
-
-  const hebaRow = (data || []).find(row => {
-    const name = (row.Taker_Name || '').toString().trim().toLowerCase();
-    return name === normalizedTarget;
- });
+  const hebaRow = resolveCalibrationOwnerRow(data, emailMap);
 
   if (!hebaRow) {
     valueSpan.textContent = 'Pending';
@@ -1260,13 +1283,7 @@ async function completeCalibration() {
   const queue = queueSelect ? queueSelect.value : '';
   const convId = convInput ? convInput.value : '';
 
-  const targetName = 'Mohamed Abdel Magid';
-  const normalizedTarget = targetName.toLowerCase();
-
-  const hebaRow = lastResults.find(row => {
-    const name = (row.Taker_Name || '').toString().trim().toLowerCase();
-    return name === normalizedTarget;
- });
+  const hebaRow = resolveCalibrationOwnerRow(lastResults, lastEmailMap);
 
   if (!hebaRow) {
     showAlert("The host haven't submit the calibration yet !", { type: 'warning', title: 'Heads up' });
@@ -1285,12 +1302,13 @@ async function completeCalibration() {
  } catch (e) {
  }
 
-  const emailMap = new Map();
+  let emailMap = new Map();
   (users || []).forEach(u => {
     const name = (u.Name || '').toString().trim().toLowerCase();
     const email = (u.email || '').toString().trim();
     if (name && email) emailMap.set(name, email);
  });
+  emailMap = ensureCalibrationOwnerEmailMap(emailMap, takerNames);
 
   const toList = [];
   takerNames.forEach(name => {
@@ -1344,7 +1362,7 @@ async function completeCalibration() {
  });
 
   const alignmentScore = count ? Math.round(sum / count) : null;
-  const hebaName = hebaRow.Taker_Name || 'Mohamed Abdel Magid';
+  const hebaName = hebaRow.Taker_Name || CALIBRATION_OWNER.aliases[0];
 
   openCalibrationSummaryModal({
     queue,
