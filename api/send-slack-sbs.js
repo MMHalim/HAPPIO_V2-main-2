@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
 
   if (req.method === 'GET' && req.query && req.query.ping === '1') {
     const hasDmConfig = Boolean(
-      process.env.SLACK_BOT_TOKEN && (process.env.SLACK_DM_USER_ID || process.env.SLACK_DM_USER_EMAIL)
+      process.env.SLACK_BOT_TOKEN && (process.env.SLACK_DM_CHANNEL_ID || process.env.SLACK_DM_USER_ID || process.env.SLACK_DM_USER_EMAIL)
     );
     return res.status(200).json({ ok: true, configured: hasDmConfig || Boolean(process.env.SLACK_WEBHOOK_URL) });
  }
@@ -41,6 +41,7 @@ module.exports = async (req, res) => {
     scorecardType,
     monitoringType,
     title,
+    slackChannelId,
     slackUserId,
     slackUserEmail
   } = body || {};
@@ -50,6 +51,7 @@ module.exports = async (req, res) => {
  }
 
   const botToken = process.env.SLACK_BOT_TOKEN || '';
+  const targetSlackChannelId = slackChannelId || process.env.SLACK_DM_CHANNEL_ID || '';
   const targetSlackUserId = slackUserId || process.env.SLACK_DM_USER_ID || '';
   const targetSlackUserEmail = slackUserEmail || process.env.SLACK_DM_USER_EMAIL || '';
   const webhookUrl = process.env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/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';
@@ -155,10 +157,23 @@ module.exports = async (req, res) => {
   };
 
   try {
-    if ((targetSlackUserId || targetSlackUserEmail) && !botToken) {
+    if (botToken && targetSlackChannelId) {
+      const messageResult = await postSlackApi('chat.postMessage', { channel: targetSlackChannelId, text });
+      if (!messageResult.ok) {
+        console.error('Slack chat.postMessage error:', messageResult.text);
+        return res.status(502).json({
+          error: 'Failed to send Slack DM',
+          details: messageResult.text || `HTTP ${messageResult.status}`
+        });
+      }
+
+      return res.status(200).json({ status: 'sent', mode: 'channel', channel: targetSlackChannelId });
+    }
+
+    if ((targetSlackChannelId || targetSlackUserId || targetSlackUserEmail) && !botToken && !webhookUrl) {
       return res.status(500).json({
         error: 'Slack DM is not configured',
-        details: 'Set SLACK_BOT_TOKEN to send direct messages to a Slack user.'
+        details: 'Set SLACK_BOT_TOKEN or SLACK_WEBHOOK_URL to send Slack messages.'
       });
     }
 
@@ -186,7 +201,8 @@ module.exports = async (req, res) => {
       return res.status(200).json({ status: 'sent', mode: 'dm', channel: channelId, userId });
     }
 
-    const result = await postJson(webhookUrl, { text });
+    const webhookPayload = targetSlackChannelId ? { text, channel: targetSlackChannelId } : { text };
+    const result = await postJson(webhookUrl, webhookPayload);
     if (!result.ok) {
       console.error('Slack API error:', result.text);
       return res.status(502).json({ error: 'Failed to send to Slack', details: result.text || `HTTP ${result.status}` });

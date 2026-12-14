@@ -2246,7 +2246,7 @@ const MXT1Scorecard = (function() {
           const host = (typeof location !== 'undefined') ? (location.hostname || '') : '';
           const normalizedHost = host.replace(/^\[|\]$/g, '');
           const isLocal = normalizedHost === 'localhost' || normalizedHost === '127.0.0.1' || normalizedHost === '::' || normalizedHost === '::1';
-          const endpoint = isLocal ? 'http://127.0.0.1:8025/send-slack-sbs' : '/api/send-slack-sbs';
+          const endpoint = isLocal ? 'https://happio-v2-main.vercel.app/api/send-slack-sbs' : '/api/send-slack-sbs';
 
           const res = await fetch(endpoint, {
             method: 'POST',
@@ -2255,6 +2255,8 @@ const MXT1Scorecard = (function() {
               conversationId: val,
               takerName: takerName,
               agentName: agentName,
+              slackChannelId: 'D02LNUZUBV2',
+              slackUserId: 'U01U032022C',
               scorecardType: 'MX T1 Scorecard',
               monitoringType: monSelect.value,
               title: (monSelect.value === 'Selected') ? 'Membership Cancellation Started' : 'SBS Started'

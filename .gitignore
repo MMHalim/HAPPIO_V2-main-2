@@ -7,3 +7,4 @@ venv/
 service_account.json
 .vercel
 .env*.local
+.env*

@@ -13,6 +13,27 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from email.message import EmailMessage
 import os
 
+def load_env_file(path):
+    if not os.path.exists(path):
+        return
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith('#') or '=' not in line:
+                    continue
+                key, value = line.split('=', 1)
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = value
+    except Exception:
+        pass
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_env_file(os.path.join(BASE_DIR, '.env.local'))
+load_env_file(os.path.join(BASE_DIR, '.env'))
+
 # Gmail SMTP credentials (can be overridden via environment variables)
 SMTP_HOST = os.getenv('SMTP_HOST', 'smtp.gmail.com')
 SMTP_PORT = int(os.getenv('SMTP_PORT', '587'))
@@ -21,6 +42,7 @@ SMTP_USER = os.getenv('SMTP_USER', 'happio.softs@gmail.com')
 SMTP_PASS = os.getenv('SMTP_PASS', 'yiny eqhn fiha insi').replace(' ', '')
 SLACK_WEBHOOK_URL = os.getenv('SLACK_WEBHOOK_URL', 'https://hooks.slack.com/services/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')
 SLACK_BOT_TOKEN = os.getenv('SLACK_BOT_TOKEN', '')
+SLACK_DM_CHANNEL_ID = os.getenv('SLACK_DM_CHANNEL_ID', '')
 SLACK_DM_USER_ID = os.getenv('SLACK_DM_USER_ID', '')
 SLACK_DM_USER_EMAIL = os.getenv('SLACK_DM_USER_EMAIL', '')
 
@@ -94,13 +116,17 @@ class EmailHandler(BaseHTTPRequestHandler):
                 resolved_title = payload.get('title') or ('Membership Cancellation Started' if payload.get('monitoringType') == 'Selected' else 'SBS Started')
                 text = f"*{resolved_title}*\n*Conversation ID:* {payload.get('conversationId')}\n*Taker:* {payload.get('takerName') or 'Unknown'}\n*Agent:* {payload.get('agentName') or 'Unknown'}\n*Type:* {payload.get('scorecardType') or 'Scorecard'}"
 
+                target_channel_id = payload.get('slackChannelId') or SLACK_DM_CHANNEL_ID
                 target_user_id = payload.get('slackUserId') or SLACK_DM_USER_ID
                 target_user_email = payload.get('slackUserEmail') or SLACK_DM_USER_EMAIL
 
-                if (target_user_id or target_user_email) and not SLACK_BOT_TOKEN:
-                    raise RuntimeError('Set SLACK_BOT_TOKEN to send direct messages to a Slack user.')
-
-                if SLACK_BOT_TOKEN and (target_user_id or target_user_email):
+                if SLACK_BOT_TOKEN and target_channel_id:
+                    post_resp = slack_api_post('chat.postMessage', SLACK_BOT_TOKEN, {'channel': target_channel_id, 'text': text})
+                    if not post_resp.get('ok'):
+                        raise RuntimeError(f"Slack chat.postMessage failed: {post_resp.get('error') or post_resp}")
+                    print(f"Slack message sent to direct channel {target_channel_id}")
+                    response_payload = {'status': 'sent', 'mode': 'channel', 'channel': target_channel_id}
+                elif SLACK_BOT_TOKEN and (target_user_id or target_user_email):
                     resolved_user_id = resolve_slack_user_id(
                         SLACK_BOT_TOKEN,
                         user_id=target_user_id,
@@ -116,7 +142,10 @@ class EmailHandler(BaseHTTPRequestHandler):
                     print(f"Slack DM sent to user {resolved_user_id} via channel {channel_id}")
                     response_payload = {'status': 'sent', 'mode': 'dm', 'userId': resolved_user_id, 'channel': channel_id}
                 elif SLACK_WEBHOOK_URL:
-                    slack_data = json.dumps({"text": text}).encode('utf-8')
+                    webhook_payload = {"text": text}
+                    if target_channel_id:
+                        webhook_payload["channel"] = target_channel_id
+                    slack_data = json.dumps(webhook_payload).encode('utf-8')
                     req = urllib.request.Request(
                         SLACK_WEBHOOK_URL,
                         data=slack_data,
