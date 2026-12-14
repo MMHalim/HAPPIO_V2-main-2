@@ -157,19 +157,6 @@ module.exports = async (req, res) => {
   };
 
   try {
-    if (botToken && targetSlackChannelId) {
-      const messageResult = await postSlackApi('chat.postMessage', { channel: targetSlackChannelId, text });
-      if (!messageResult.ok) {
-        console.error('Slack chat.postMessage error:', messageResult.text);
-        return res.status(502).json({
-          error: 'Failed to send Slack DM',
-          details: messageResult.text || `HTTP ${messageResult.status}`
-        });
-      }
-
-      return res.status(200).json({ status: 'sent', mode: 'channel', channel: targetSlackChannelId });
-    }
-
     if ((targetSlackChannelId || targetSlackUserId || targetSlackUserEmail) && !botToken && !webhookUrl) {
       return res.status(500).json({
         error: 'Slack DM is not configured',
@@ -199,6 +186,19 @@ module.exports = async (req, res) => {
       }
 
       return res.status(200).json({ status: 'sent', mode: 'dm', channel: channelId, userId });
+    }
+
+    if (botToken && targetSlackChannelId) {
+      const messageResult = await postSlackApi('chat.postMessage', { channel: targetSlackChannelId, text });
+      if (!messageResult.ok) {
+        console.error('Slack chat.postMessage error:', messageResult.text);
+        return res.status(502).json({
+          error: 'Failed to send Slack DM',
+          details: messageResult.text || `HTTP ${messageResult.status}`
+        });
+      }
+
+      return res.status(200).json({ status: 'sent', mode: 'channel', channel: targetSlackChannelId });
     }
 
     const webhookPayload = targetSlackChannelId ? { text, channel: targetSlackChannelId } : { text };
