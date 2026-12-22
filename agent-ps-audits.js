@@ -60,29 +60,62 @@
       return true;
  } catch (e) {  return false; }
  }
+  function isLocalPage() {
+    try {
+      if (typeof location === 'undefined') return false;
+      const host = String(location.hostname || '').trim().toLowerCase();
+      return host === 'localhost'
+        || host === '127.0.0.1'
+        || host === '0.0.0.0'
+        || host === '::1'
+        || host === '[::1]'
+        || host === '::'
+        || host === '[::]';
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function sendEmailSMTP({ html, to, cc = [], subject }) {
-    const host = (typeof location !== 'undefined') ? (location.hostname || '') : '';
-    const normalizedHost = host.replace(/^\[|\]$/g, '');
-    const isLocal = normalizedHost === 'localhost' || normalizedHost === '127.0.0.1' || normalizedHost === '::' || normalizedHost === '::1';
-    const endpoint = isLocal ? 'http://127.0.0.1:8025/send-email' : '/api/send-email';
     const payload = {
       smtp: {
         host: 'smtp.gmail.com',
         port: 587,
         user: 'happio.softs@gmail.com',
         pass: 'yinyeqhnfihainsi'
- },
+      },
       to,
       cc,
       subject,
       html
- };
-    try {
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!res.ok) throw new Error(await res.text());
-      return true;
- } catch (e) {  return false; }
- }
+    };
+    const body = JSON.stringify(payload);
+    const attempts = isLocalPage()
+      ? [
+          { label: 'local SMTP relay', url: 'http://127.0.0.1:8025/send-email' },
+          { label: 'deployed email API', url: 'https://happio-v2-main.vercel.app/api/send-email' }
+        ]
+      : [
+          { label: 'same-origin API', url: '/api/send-email' }
+        ];
+    for (const attempt of attempts) {
+      try {
+        const res = await fetch(attempt.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body
+        });
+        if (res.ok) return true;
+      } catch (_) {}
+    }
+    safeAlert(
+      isLocalPage()
+        ? 'Email service not reachable. Start smtp_server.py on port 8025, or use the deployed Vercel app.'
+        : 'Email service failed. Check the Vercel /api/send-email configuration.',
+      { title: 'Email not sent', type: 'error' }
+    );
+    return false;
+  }
   function buildEmailHTML(p, opts = {}) {
     const pill = (label, value) => `
       <div style="display:inline-flex; align-items:center; gap:6px; background:#f3f4f6; color:#111827; border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; font-size:12px; margin:4px 6px 0 0;">
@@ -102,10 +135,14 @@
     </body></html>`;
  }
 
-  function buildAppealEmailHTML({ caseId, conversationId, userName, items, scorecardName = 'Product Support' }) {
+  function buildAppealEmailHTML({ caseId, conversationId, userName, items, scorecardName = 'Product Support', scorecardKey = 'mx-t2-ps' }) {
     const base = 'https://tempo-support.myfreshworks.com/crm/messaging/a/770177527280330/inbox/search/0/conversation/';
     const convUrl = conversationId ? `${base}${encodeURIComponent(conversationId)}` : base;
     const button = `<a href="${convUrl}" style="display:inline-block; background:#7c3aed; color:#fff; padding:10px 14px; border-radius:8px; text-decoration:none; font-weight:700;">Open Conversation</a>`;
+    const appBase = (typeof location !== 'undefined' && location.origin && !/^(https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|::1|0\.0\.0\.0))/.test(location.origin))
+      ? location.origin
+      : 'https://happio-v2-main.vercel.app';
+    const detailsUrl = `${appBase}/audit-details.html?scorecard=${encodeURIComponent(scorecardKey)}&id=${encodeURIComponent(caseId || '')}`;
     const entries = (items || []).map(({ label, agentComment, coachComment }) => {
       const coachBlock = coachComment ? `
         <div style="margin-top:6px;">
@@ -152,7 +189,7 @@
         <div class="header">
           <div class="title">
             <span>Appeal Submitted by ${userName} [${scorecardName}]</span>
-            <span class="pill">Case #${caseId}</span>
+            <a class="pill" href="${detailsUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Case #${caseId}</a>
           </div>
           ${button}
         </div>
@@ -546,7 +583,8 @@
         conversationId: currentRow.conversation_id,
         userName,
         items: Object.entries(commentsMap).map(([label, agentComment]) => ({ label, agentComment, coachComment: getCoachCommentByLabel(label) })),
-        scorecardName: 'Product Support'
+        scorecardName: 'Product Support',
+        scorecardKey: 'mx-t2-ps'
  });
       const subject = `#${currentRow.id} Appeal Submitted by ${userName}`;
       // Send directly without preview

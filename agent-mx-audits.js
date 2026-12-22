@@ -71,29 +71,62 @@
       return false;
  }
  }
+  function isLocalPage() {
+    try {
+      if (typeof location === 'undefined') return false;
+      const host = String(location.hostname || '').trim().toLowerCase();
+      return host === 'localhost'
+        || host === '127.0.0.1'
+        || host === '0.0.0.0'
+        || host === '::1'
+        || host === '[::1]'
+        || host === '::'
+        || host === '[::]';
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function sendEmailSMTP({ html, to, cc = [], subject }) {
-    const host = (typeof location !== 'undefined') ? (location.hostname || '') : '';
-    const normalizedHost = host.replace(/^\[|\]$/g, '');
-    const isLocal = normalizedHost === 'localhost' || normalizedHost === '127.0.0.1' || normalizedHost === '::' || normalizedHost === '::1';
-    const endpoint = isLocal ? 'http://127.0.0.1:8025/send-email' : '/api/send-email';
     const payload = {
       smtp: {
         host: 'smtp.gmail.com',
         port: 587,
         user: 'happio.softs@gmail.com',
         pass: 'yinyeqhnfihainsi'
- },
+      },
       to,
       cc,
       subject,
       html
- };
-    try {
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!res.ok) throw new Error(await res.text());
-      return true;
- } catch (e) {  return false; }
- }
+    };
+    const body = JSON.stringify(payload);
+    const attempts = isLocalPage()
+      ? [
+          { label: 'local SMTP relay', url: 'http://127.0.0.1:8025/send-email' },
+          { label: 'deployed email API', url: 'https://happio-v2-main.vercel.app/api/send-email' }
+        ]
+      : [
+          { label: 'same-origin API', url: '/api/send-email' }
+        ];
+    for (const attempt of attempts) {
+      try {
+        const res = await fetch(attempt.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body
+        });
+        if (res.ok) return true;
+      } catch (_) {}
+    }
+    safeAlert(
+      isLocalPage()
+        ? 'Email service not reachable. Start smtp_server.py on port 8025, or use the deployed Vercel app.'
+        : 'Email service failed. Check the Vercel /api/send-email configuration.',
+      { title: 'Email not sent', type: 'error' }
+    );
+    return false;
+  }
   function buildEmailHTML(p, opts = {}) {
     const pill = (label, value) => `
       <div style="display:inline-flex; align-items:center; gap:6px; background:#f3f4f6; color:#111827; border:1px solid #e5e7eb; border-radius:999px; padding:6px 10px; font-size:12px; margin:4px 6px 0 0;">
@@ -113,10 +146,14 @@
     </body></html>`;
  }
 
-  function buildAppealEmailHTML({ caseId, conversationId, userName, items, scorecardName = 'MX T1 Support' }) {
+  function buildAppealEmailHTML({ caseId, conversationId, userName, items, scorecardName = 'MX T1 Support', scorecardKey = 'mx-t1-support' }) {
     const base = 'https://tempo-support.myfreshworks.com/crm/messaging/a/770177527280330/inbox/search/0/conversation/';
     const convUrl = conversationId ? `${base}${encodeURIComponent(conversationId)}` : base;
     const button = `<a href="${convUrl}" style="display:inline-block; background:#7c3aed; color:#fff; padding:10px 14px; border-radius:8px; text-decoration:none; font-weight:700;">Open Conversation</a>`;
+    const appBase = (typeof location !== 'undefined' && location.origin && !/^(https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|::1|0\.0\.0\.0))/.test(location.origin))
+      ? location.origin
+      : 'https://happio-v2-main.vercel.app';
+    const detailsUrl = `${appBase}/audit-details.html?scorecard=${encodeURIComponent(scorecardKey)}&id=${encodeURIComponent(caseId || '')}`;
     const entries = (items || []).map(({ label, agentComment, coachComment }) => {
       const coachBlock = coachComment ? `
         <div style="margin-top:6px;">
@@ -159,7 +196,7 @@
         <div class="header">
           <div class="title">
             <span>Appeal Submitted by ${userName} [${scorecardName}]</span>
-            <span class="pill">Case #${caseId}</span>
+            <a class="pill" href="${detailsUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Case #${caseId}</a>
           </div>
           ${button}
         </div>
@@ -576,33 +613,43 @@
         const coachComment = '';
         return { key, label, agentComment, coachComment };
  });
-      if (!items.length) { showAlert('Please select attributes to appeal', { title: 'No attributes', type: 'warning' }); return; }
+      if (!items.length) { safeAlert('Please select attributes to appeal', { title: 'No attributes', type: 'warning' }); return; }
       const logoUrl = getLogoUrl();
       const userName = (localStorage.getItem('loggedInUserName') || localStorage.getItem('userName') || '').trim() || 'User';
       const pick = (rw, keys) => { for (const k of keys) { const v = rw && rw[k]; if (v !== undefined && v !== null && String(v).trim() !== '') return v; } return ''; };
       const conversationId = pick(currentRow, ['conversation_id','Conversation_ID','conversationId','conv_id','conversation','chat_id','freshchat_conversation_id','ticket_id']);
-      const html = buildAppealEmailHTML({ caseId: currentRow && currentRow.id, conversationId, userName, items, scorecardName: 'MX T1 Support' });
+      const html = buildAppealEmailHTML({ caseId: currentRow && currentRow.id, conversationId, userName, items, scorecardName: 'MX T1 Support', scorecardKey: 'mx-t1-support' });
       const subject = `#${currentRow && currentRow.id} Appeal Submitted by ${userName}`;
       const targetEmail = 'mohamed.abdelmagid@tempo.fit';
       const ccList = ['nancy@tempo.fit','khaledsabban@tempo.fit','halim@tempo.fit'];
       const ok = await sendEmailSMTP({ html, to: targetEmail, cc: ccList, subject });
-      if (ok) { showAlert('Appeal Sent!', { title:'Appeal sent', type:'success' }); }
-      else { showAlert('Failed to send appeal email', { title:'Appeal error', type:'error' }); }
+      if (!ok) {
+        safeAlert('Failed to send appeal email', { title:'Appeal error', type:'error' });
+        return;
+      }
       try {
         const patchUrl = `${config.restUrl}/T1_QA_New_Scorecards?id=eq.${encodeURIComponent(currentRow.id)}`;
         const body = { appealed: true, Agent_Acknowledge: true };
         const headersService = Object.assign({ 'Content-Type': 'application/json' }, authHeaders({ useServiceKey: true }));
         let pRes = await fetch(patchUrl, { method: 'PATCH', headers: headersService, body: JSON.stringify(body) });
-        if (!pRes.ok) {}
-      } catch (pErr) {}
+        if (!pRes.ok) {
+          throw new Error('Appeal email sent, but audit status update failed');
+        }
+      } catch (pErr) {
+        safeAlert('Appeal email sent, but the audit status was not updated.', { title:'Partial success', type:'warning' });
+        return;
+      }
       const ackBtnEl = document.getElementById('agentPsAckBtn');
       const appealBtnEl = document.getElementById('agentPsAppealBtn');
       if (ackBtnEl) ackBtnEl.disabled = true;
       if (appealBtnEl) appealBtnEl.disabled = true;
       const rightPanel2 = document.getElementById('agentPsRightPanel');
       if (rightPanel2) rightPanel2.classList.add('locked-panel');
+      const appealForm = document.getElementById('agentPsAppealForm');
+      if (appealForm) appealForm.style.display = 'none';
+      safeAlert('Appeal email sent successfully.', { title:'Appeal sent', type:'success' });
       await fetchAgentAudits();
- } catch (e) {  showAlert('Failed to submit appeal', { title:'Appeal failed', type:'error' }); }
+ } catch (e) {  safeAlert('Failed to submit appeal', { title:'Appeal failed', type:'error' }); }
  }
 
   function closeModal() {

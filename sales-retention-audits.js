@@ -143,10 +143,14 @@
     return false;
  }
 
-  function buildAppealEmailHTML({ caseId, conversationId, userName, items, scorecardName = 'Sales / Retention' }) {
+  function buildAppealEmailHTML({ caseId, conversationId, userName, items, scorecardName = 'Sales / Retention', scorecardKey = 'sales-retention' }) {
     const base = 'https://tempo-support.myfreshworks.com/crm/messaging/a/770177527280330/inbox/search/0/conversation/';
     const convUrl = conversationId ? `${base}${encodeURIComponent(conversationId)}` : base;
     const button = `<a href="${convUrl}" style="display:inline-block; background:#7c3aed; color:#fff; padding:10px 14px; border-radius:8px; text-decoration:none; font-weight:700;">Open Conversation</a>`;
+    const appBase = (typeof location !== 'undefined' && location.origin && !/^(https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|::1|0\.0\.0\.0))/.test(location.origin))
+      ? location.origin
+      : 'https://happio-v2-main.vercel.app';
+    const detailsUrl = `${appBase}/audit-details.html?scorecard=${encodeURIComponent(scorecardKey)}&id=${encodeURIComponent(caseId || '')}`;
     const entries = (items || []).map(({ label, agentComment, coachComment }) => {
       const coachBlock = coachComment ? `
         <div style="margin-top:6px;">
@@ -188,7 +192,7 @@
         <div class="header">
           <div class="title">
             <span>Appeal Submitted by ${userName} [${scorecardName}]</span>
-            <span class="pill">Case #${caseId}</span>
+            <a class="pill" href="${detailsUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Case #${caseId}</a>
           </div>
           ${button}
         </div>
@@ -629,7 +633,7 @@
       const pick = (rw, keys) => { for (const k of keys) { const v = rw && rw[k]; if (v !== undefined && v !== null && String(v).trim() !== '') return v; } return ''; };
       const userName = (localStorage.getItem('loggedInUserName') || localStorage.getItem('userName') || '').trim() || 'User';
       const conversationId = pick(currentRow, ['conversation_id','Conversation_ID','conversationId','conv_id','conversation','chat_id','freshchat_conversation_id','ticket_id']);
-      const html = buildAppealEmailHTML({ caseId: currentRow && currentRow.id, conversationId, userName, items, scorecardName: 'Sales / Retention' });
+      const html = buildAppealEmailHTML({ caseId: currentRow && currentRow.id, conversationId, userName, items, scorecardName: 'Sales / Retention', scorecardKey: 'sales-retention' });
       const subject = `#${currentRow && currentRow.id} Appeal Submitted by ${userName}`;
       const targetEmail = 'mohamed.abdelmagid@tempo.fit';
       const ccList = ['nancy@tempo.fit','khaledsabban@tempo.fit','halim@tempo.fit'];
