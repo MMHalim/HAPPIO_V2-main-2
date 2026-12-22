@@ -252,7 +252,11 @@
   };
 
   const state = {
-    config: { restUrl: '', apiKey: '', serviceKey: '' }
+    config: { restUrl: '', apiKey: '', serviceKey: '' },
+    showAllAttributes: false,
+    lastRenderedAttributes: [],
+    lastRenderedRow: null,
+    lastAppealData: null
   };
 
   document.addEventListener('DOMContentLoaded', init);
@@ -277,7 +281,8 @@
       }
       const attributeRows = await fetchAttributeRows(source.attributesTable);
       const parsedAttributes = source.parseAttributes(submissionRow, attributeRows);
-      renderAudit(source, submissionRow, parsedAttributes);
+      const appealRows = await fetchAppealRows(scorecardKey, caseId);
+      renderAudit(source, submissionRow, parsedAttributes, appealRows);
     } catch (error) {
       console.error('Failed to load audit details', error);
       renderStatus(`Failed to load audit details: ${escapeHtml(error && error.message ? error.message : String(error))}`, true);
@@ -330,11 +335,22 @@
     return Array.isArray(rows) ? rows.slice().sort(sortAttributeRows) : [];
   }
 
+  async function fetchAppealRows(scorecardKey, caseId) {
+    const url = `${state.config.restUrl}/audit_appeal_points?select=*&scorecard_key=eq.${encodeURIComponent(scorecardKey)}&audit_id=eq.${encodeURIComponent(caseId)}&order=created_at.asc`;
+    try {
+      const rows = await fetchJson(url);
+      return Array.isArray(rows) ? rows : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
   function sortAttributeRows(a, b) {
     return parseNumber(a?.ID ?? a?.id, 9999) - parseNumber(b?.ID ?? b?.id, 9999);
   }
 
-  function renderAudit(source, row, attributes) {
+  function renderAudit(source, row, attributes, appealRows) {
+    state.showAllAttributes = false;
     const conversationId = pickValue(row, [
       'conversation_id', 'Conversation_ID', 'conversationId', 'conv_id',
       'conversation', 'chat_id', 'freshchat_conversation_id', 'ticket_id'
@@ -343,6 +359,8 @@
     const createdAt = pickValue(row, ['created_at', 'date_created', 'createdAt']);
     const title = `Case #${pickValue(row, ['id'])} - ${source.label}`;
     const subtitle = createdAt ? `Created ${formatDate(createdAt)}` : 'Audit details';
+    const appealData = parseAgentAppealDetails(row, attributes, appealRows);
+    const enrichedAttributes = enrichAttributesWithAppeals(attributes, appealData);
 
     renderStatus('', false);
     document.getElementById('auditContent').style.display = '';
@@ -350,8 +368,8 @@
     document.getElementById('auditSubtitle').textContent = subtitle;
     renderChips(source, row, conversationId);
     renderConversationLink(conversationUrl);
-    renderSubmission(row, attributes, source);
-    renderAttributes(attributes);
+    renderSubmission(row, enrichedAttributes, source);
+    renderAttributes(enrichedAttributes, row, appealData);
   }
 
   function renderConversationLink(url) {
@@ -484,16 +502,35 @@
     section.style.display = content.innerHTML.trim() ? '' : 'none';
   }
 
-  function renderAttributes(attributes) {
+  function renderAttributes(attributes, row, appealData) {
     const section = document.getElementById('attributesSection');
     const content = document.getElementById('attributesContent');
+    const toolbar = document.getElementById('attributesToolbar');
     if (!attributes.length) {
       section.style.display = 'none';
       return;
     }
 
+    state.lastRenderedAttributes = attributes;
+    state.lastRenderedRow = row;
+    state.lastAppealData = appealData;
+
+    const appealedOnly = attributes.filter((item) => item.isAppealedCard);
+    const visibleAttributes = state.showAllAttributes ? attributes : appealedOnly;
+    renderAttributeToolbar(toolbar, row, attributes.length, appealedOnly.length, appealData);
+
+    if (!visibleAttributes.length) {
+      content.innerHTML = `
+        <div class="attrs-empty">
+          No attribute-level appeal points were saved for this audit. This record may have been submitted through an older appeal flow that only stored a general appeal status. Use <strong>Show All Cards</strong> to review the full scorecard.
+        </div>
+      `;
+      section.style.display = '';
+      return;
+    }
+
     const groups = new Map();
-    attributes.forEach((item) => {
+    visibleAttributes.forEach((item) => {
       const group = item.group || 'Attributes';
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(item);
@@ -519,6 +556,10 @@
                 <div class="attr-panel-label">Auditor Comment</div>
                 <div class="attr-panel-text${item.comment ? ' has-comment' : ' is-muted'}">${escapeHtml(item.comment || 'No comment was added for this attribute.')}</div>
               </div>
+              <div class="attr-panel agent-comment">
+                <div class="attr-panel-label">Agent Appeal Comment</div>
+                <div class="attr-panel-text${item.agentAppealComment ? ' agent-comment' : ' is-muted'}">${escapeHtml(item.agentAppealComment || 'No appeal comment was added by the agent for this attribute.')}</div>
+              </div>
             </article>
           `).join('')}
         </div>
@@ -526,6 +567,29 @@
     )).join('');
 
     section.style.display = '';
+  }
+
+  function renderAttributeToolbar(toolbar, row, totalCount, appealedCount, appealData) {
+    if (!toolbar) return;
+    const isAppealedAudit = /^(true|yes)$/i.test(String(pickValue(row, ['appealed', 'Appealed']) || '').trim());
+    const hasSavedMapping = Boolean(appealData && appealData.appealedTokens && appealData.appealedTokens.size);
+    const visibleCount = state.showAllAttributes ? totalCount : appealedCount;
+    const summaryText = !state.showAllAttributes && !hasSavedMapping && isAppealedAudit
+      ? 'No saved appealed-point mapping was found for this audit.'
+      : `Showing ${escapeHtml(visibleCount)} of ${escapeHtml(totalCount)} cards.`;
+    toolbar.innerHTML = `
+      <span class="section-note">${summaryText}</span>
+      <button id="toggleAllAttributesBtn" type="button" class="details-btn details-btn-filter">
+        ${state.showAllAttributes ? 'Show Appealed Cards' : 'Show All Cards'}
+      </button>
+    `;
+    const toggleBtn = document.getElementById('toggleAllAttributesBtn');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        state.showAllAttributes = !state.showAllAttributes;
+        renderAttributes(state.lastRenderedAttributes || [], state.lastRenderedRow || {}, state.lastAppealData || null);
+      });
+    }
   }
 
   function renderStatus(message, isError) {
@@ -618,6 +682,104 @@
       valueKey,
       commentKey
     };
+  }
+
+  function enrichAttributesWithAppeals(attributes, appealData) {
+    return attributes.map((item) => {
+      const token = normalizeToken(item.label);
+      const agentAppealComment = appealData.commentsByToken.get(token) || '';
+      const isAppealedCard = appealData.appealedTokens.has(token) || String(agentAppealComment).trim() !== '';
+      return Object.assign({}, item, {
+        agentAppealComment,
+        isAppealedCard
+      });
+    });
+  }
+
+  function parseAgentAppealDetails(row, attributes, appealRows) {
+    const fromTable = parseAppealRows(appealRows, attributes);
+    if (fromTable.appealedTokens.size || fromTable.commentsByToken.size || fromTable.generalComments.length) {
+      return fromTable;
+    }
+
+    const raw = String(pickValue(row, ['agent_appeal_comments', 'Agent_Appeal_Comments']) || '').trim();
+    const commentsByToken = new Map();
+    const appealedTokens = new Set();
+    if (!raw) {
+      return { raw, commentsByToken, appealedTokens, generalComments: [] };
+    }
+
+    const aliases = buildAppealAliases(attributes);
+    let currentToken = '';
+    raw.split(/\r?\n/).forEach((line) => {
+      const trimmed = String(line || '').trim();
+      if (!trimmed) return;
+      const matched = matchAppealAlias(trimmed, aliases);
+      if (matched) {
+        currentToken = matched.token;
+        appealedTokens.add(currentToken);
+        const existing = commentsByToken.get(currentToken) || '';
+        const nextText = matched.comment || '';
+        commentsByToken.set(currentToken, [existing, nextText].filter(Boolean).join(existing && nextText ? '\n' : ''));
+        return;
+      }
+      if (currentToken) {
+        const existing = commentsByToken.get(currentToken) || '';
+        commentsByToken.set(currentToken, existing ? `${existing}\n${trimmed}` : trimmed);
+      }
+    });
+
+    return { raw, commentsByToken, appealedTokens, generalComments: [] };
+  }
+
+  function parseAppealRows(appealRows, attributes) {
+    const commentsByToken = new Map();
+    const appealedTokens = new Set();
+    const generalComments = [];
+    const validTokens = new Set((attributes || []).map((item) => normalizeToken(item.label)));
+
+    (appealRows || []).forEach((row) => {
+      const labelToken = normalizeToken(row.attribute_label);
+      const keyToken = normalizeToken(row.attribute_key);
+      const token = validTokens.has(labelToken) ? labelToken : (validTokens.has(keyToken) ? keyToken : '');
+      const commentText = String(row.agent_comment || '').trim();
+      if (!token) {
+        if (commentText) generalComments.push(commentText);
+        return;
+      }
+      appealedTokens.add(token);
+      if (commentText) {
+        const existing = commentsByToken.get(token) || '';
+        commentsByToken.set(token, existing ? `${existing}\n${commentText}` : commentText);
+      }
+    });
+
+    return { raw: '', commentsByToken, appealedTokens, generalComments };
+  }
+
+  function buildAppealAliases(attributes) {
+    return (attributes || [])
+      .map((item) => ({
+        label: String(item.label || '').trim(),
+        token: normalizeToken(item.label)
+      }))
+      .filter((item) => item.label && item.token)
+      .sort((a, b) => b.label.length - a.label.length);
+  }
+
+  function matchAppealAlias(line, aliases) {
+    const trimmed = String(line || '').trim();
+    for (const alias of aliases) {
+      const prefix = trimmed.slice(0, alias.label.length);
+      if (normalizeToken(prefix) !== alias.token) continue;
+      const remainder = trimmed.slice(alias.label.length);
+      if (remainder && !/^\s*(?::|-|$)/.test(remainder)) continue;
+      return {
+        token: alias.token,
+        comment: remainder.replace(/^\s*[:\-]\s*/, '').trim()
+      };
+    }
+    return null;
   }
 
   function parseMxT1Attributes(row, attributeRows) {

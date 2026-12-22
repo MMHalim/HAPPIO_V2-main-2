@@ -1,3 +1,32 @@
 UPDATE "T1_QA_New_Scorecards"
 SET "Agent_Appeal_Comments" = '{{Input19.text}}'
 WHERE "id" = '{{Table1.selectedRow.id}}';
+
+INSERT INTO "audit_appeal_points" (
+  "scorecard_key",
+  "submission_table",
+  "audit_id",
+  "attribute_key",
+  "attribute_label",
+  "agent_comment",
+  "agent_name",
+  "source_system",
+  "payload"
+)
+VALUES (
+  'my-performance-t1',
+  'T1_QA_New_Scorecards',
+  '{{Table1.selectedRow.id}}',
+  'general_appeal',
+  'General Appeal',
+  '{{Input19.text}}',
+  '{{Table1.selectedRow.Agent_Name}}',
+  'appsmith-my-performance-t1',
+  '{}'::jsonb
+)
+ON CONFLICT ("scorecard_key", "audit_id", "attribute_key")
+DO UPDATE SET
+  "agent_comment" = EXCLUDED."agent_comment",
+  "agent_name" = EXCLUDED."agent_name",
+  "source_system" = EXCLUDED."source_system",
+  "updated_at" = timezone('utc', now());

@@ -5,7 +5,7 @@
   "pluginType": "DB",
   "unpublishedAction": {
     "actionConfiguration": {
-      "body": "UPDATE \"T1_QA_New_Scorecards\"\nSET \"Agent_Appeal_Comments\" = '{{Input19.text}}'\nWHERE \"id\" = '{{Table1.selectedRow.id}}';",
+      "body": "UPDATE \"T1_QA_New_Scorecards\"\nSET \"Agent_Appeal_Comments\" = '{{Input19.text}}'\nWHERE \"id\" = '{{Table1.selectedRow.id}}';\n\nINSERT INTO \"audit_appeal_points\" (\n  \"scorecard_key\",\n  \"submission_table\",\n  \"audit_id\",\n  \"attribute_key\",\n  \"attribute_label\",\n  \"agent_comment\",\n  \"agent_name\",\n  \"source_system\",\n  \"payload\"\n)\nVALUES (\n  'my-performance-t1',\n  'T1_QA_New_Scorecards',\n  '{{Table1.selectedRow.id}}',\n  'general_appeal',\n  'General Appeal',\n  '{{Input19.text}}',\n  '{{Table1.selectedRow.Agent_Name}}',\n  'appsmith-my-performance-t1-copy',\n  '{}'::jsonb\n)\nON CONFLICT (\"scorecard_key\", \"audit_id\", \"attribute_key\")\nDO UPDATE SET\n  \"agent_comment\" = EXCLUDED.\"agent_comment\",\n  \"agent_name\" = EXCLUDED.\"agent_name\",\n  \"source_system\" = EXCLUDED.\"source_system\",\n  \"updated_at\" = timezone('utc', now());",
       "encodeParamsToggle": true,
       "paginationType": "NONE",
       "pluginSpecifiedTemplates": [

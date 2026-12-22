@@ -169,6 +169,39 @@
     </body></html>`;
  }
 
+  function normalizeAppealToken(value) {
+    return String(value || '')
+      .toLowerCase()
+      .replace(/&/g, 'and')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '') || 'general_appeal';
+  }
+
+  async function persistAppealPoints({ scorecardKey, submissionTable, auditId, items, userName }) {
+    const rows = (items || []).map((item) => ({
+      scorecard_key: scorecardKey,
+      submission_table: submissionTable,
+      audit_id: auditId,
+      attribute_key: normalizeAppealToken(item.label || item.key),
+      attribute_label: String(item.label || 'General Appeal').trim(),
+      agent_comment: String(item.agentComment || '').trim() || null,
+      auditor_comment: String(item.coachComment || '').trim() || null,
+      coach_comment: String(item.coachComment || '').trim() || null,
+      agent_name: String(userName || '').trim() || null,
+      source_system: 'agent-sms-audits',
+      payload: { originalKey: item.key || null }
+    }));
+    if (!rows.length) return;
+    const url = `${config.restUrl}/audit_appeal_points?on_conflict=scorecard_key,audit_id,attribute_key`;
+    const headers = Object.assign(
+      { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      authHeaders({ useServiceKey: true })
+    );
+    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(rows) });
+    if (!res.ok) throw new Error(await res.text() || 'Failed to save appeal points');
+  }
+
   function parseAttributesFromRow(row) {
     const attrs = [];
     const keys = Object.keys(row || {});
@@ -614,6 +647,14 @@
       const ok = await sendEmailSMTP({ html, to: targetEmail, cc: ccList, subject });
       if (ok) { showAlert('Appeal email sent successfully', { title:'Appeal sent', type:'success' }); }
       else { showAlert('Failed to send appeal email', { title:'Email failed', type:'error' }); }
+
+      await persistAppealPoints({
+        scorecardKey: 'mx-t1-sms',
+        submissionTable: 'sms_scorecard',
+        auditId: currentRow.id,
+        items,
+        userName
+      });
 
       const combinedComments = items.map(i => `${i.label}: ${i.agentComment}`).join('\n');
       try {
